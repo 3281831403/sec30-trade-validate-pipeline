@@ -13,7 +13,10 @@ answer, and the store itself never holds a list a caller still owns.
 from __future__ import annotations
 
 from collections import OrderedDict
-from copy import deepcopy
+
+
+def _copy(rows):
+    return [dict(row) for row in rows]
 
 
 class Cache:
@@ -29,14 +32,17 @@ class Cache:
         if key in self._data:
             self.hits += 1
             self._data.move_to_end(key)
-            return self._data[key]
+            return _copy(self._data[key])
         self.misses += 1
         return None
 
     def store(self, key, hits):
-        if key not in self._data and len(self._data) > self.capacity:
-            self._data.popitem(last=False)
-        self._data[key] = hits
+        if self.capacity <= 0:
+            return
+        if key not in self._data:
+            while len(self._data) >= self.capacity:
+                self._data.popitem(last=False)
+        self._data[key] = _copy(hits)
 
     def stats(self):
         return {"hits": self.hits, "misses": self.misses, "size": len(self._data)}

@@ -16,6 +16,7 @@ import re
 from . import Budget
 
 TAKE_MAX = 40
+RISK_MAX = 101000
 
 _BUCKET = re.compile(r"^T\d{5}$", re.I)
 
@@ -24,8 +25,21 @@ def check(spec):
     """Return ``(ok, reason)`` for a question."""
     if not isinstance(spec, dict):
         return False, "bad_shape"
-    if "trade" not in spec or "min_risk" not in spec or "lines" not in spec:
+    if set(spec) != {"trade", "min_risk", "lines"}:
         return False, "bad_fields"
+    trade = spec["trade"]
+    if not isinstance(trade, str) or not _BUCKET.match(trade):
+        return False, "bad_trade"
+    bound = spec["min_risk"]
+    if isinstance(bound, bool) or not isinstance(bound, int):
+        return False, "bad_risk"
+    if not 0 <= bound <= RISK_MAX:
+        return False, "bad_risk"
+    take = spec["lines"]
+    if isinstance(take, bool) or not isinstance(take, int):
+        return False, "bad_lines"
+    if not 1 <= take <= TAKE_MAX:
+        return False, "bad_lines"
     return True, ""
 
 
@@ -43,20 +57,18 @@ def _hit(record):
 def run(index, cache, spec, budget=None):
     """Assemble the answer for an already checked question."""
     budget = budget if budget is not None else Budget()
-    key = (spec["trade"], spec["lines"])
+    key = (spec["trade"].upper(), spec["min_risk"], spec["lines"])
     cached = cache.fetch(key)
     if cached is not None:
         return cached
     budget.spend(1)
     hits = []
-    for rid in index["postings"].get(spec["trade"], ()):
-        budget.spend(1)
-        record = index["records_by_id"][rid]
-        if record["risk"] < spec["min_risk"]:
+    for record in index["postings"].get(key[0], ()):
+        if record["risk"] < key[1]:
             continue
         hits.append(_hit(record))
         budget.spend(1)
-    hits.sort(key=lambda item: item["id"])
-    del hits[spec["lines"]:]
+        if len(hits) >= key[2]:
+            break
     cache.store(key, hits)
     return hits

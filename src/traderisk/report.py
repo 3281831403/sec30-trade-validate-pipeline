@@ -8,21 +8,28 @@ keys.
 from __future__ import annotations
 
 import json
-import time
 
 
 def build(state):
     """Collect the counters for a run."""
     stats = state["stats"]
+    cache = state["cache"]
+    flags = {}
+    for record in state["records"]:
+        flags[record["flag"]] = flags.get(record["flag"], 0) + 1
+    top_flags = sorted(flags.items(), key=lambda pair: (-pair[1], pair[0]))[:3]
     return {
         "accepted": int(stats.get("accepted", 0)),
         "rejected": int(stats.get("rejected", 0)),
-        "records": int(stats.get("accepted", 0)),
-        "requests": int(stats.get("requests", 0)),
-        "hits": int(stats.get("hits", 0)),
-        "top_flags": [],
-        "version": "0",
-        "elapsed_ms": round(time.perf_counter() % 1000.0, 6),
+        "reject_reasons": dict(stats.get("reject_reasons", {})),
+        "offers": len(state["records"]),
+        "trades": len(state["index"]["vocab"]),
+        "checks": int(stats.get("requests", 0)),
+        "lines": int(stats.get("hits", 0)),
+        "cache_hits": cache.hits,
+        "cache_misses": cache.misses,
+        "top_flags": [name for name, _ in top_flags],
+        "version": "1",
     }
 
 
